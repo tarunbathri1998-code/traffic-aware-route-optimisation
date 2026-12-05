@@ -430,10 +430,10 @@ if st.session_state.calculate_route:
                 center = selected_coordinates[0]
 
                 route_map = folium.Map(
-                    location=center,
-                    zoom_start=12,
-                    tiles="CartoDB positron"
-                )
+    location=center,
+    zoom_start=12,
+    tiles=None
+)
 
                 if enable_closure:
                     folium.PolyLine(
