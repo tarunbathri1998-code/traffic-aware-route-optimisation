@@ -233,17 +233,25 @@ show_trace = st.sidebar.checkbox(
     "Show Dijkstra execution trace"
 )
 
-calculate = st.sidebar.button(
+# Persistent calculation state
+if "calculate_route" not in st.session_state:
+    st.session_state.calculate_route = False
+
+def trigger_calculation():
+    st.session_state.calculate_route = True
+
+st.sidebar.button(
     "Calculate Route",
     type="primary",
-    use_container_width=True
+    use_container_width=True,
+    on_click=trigger_calculation
 )
 
 # --------------------------------------------------
 # ROUTE CALCULATION
 # --------------------------------------------------
 
-if calculate:
+if st.session_state.calculate_route:
 
     if origin == destination:
         st.warning("Origin and destination must be different.")
