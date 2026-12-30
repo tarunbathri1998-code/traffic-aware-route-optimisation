@@ -410,7 +410,7 @@ if st.session_state.calculate_route:
                         )
 
                 # ------------------------------------------
-                # ROUTE MAP
+                # ROUTE MAP — COMPLETE NETWORK + OPTIMAL PATH
                 # ------------------------------------------
 
                 st.subheader("Geographical Route Visualisation")
@@ -424,69 +424,185 @@ if st.session_state.calculate_route:
                         for node in route
                     ]
 
-                original_coordinates = get_coordinates(original_path)
                 selected_coordinates = get_coordinates(path)
+                original_coordinates = get_coordinates(original_path)
 
+                # Centre map on the selected route
                 center = selected_coordinates[0]
 
                 route_map = folium.Map(
-    location=center,
-    zoom_start=12,
-    tiles=None
-)
+                    location=center,
+                    zoom_start=11,
+                    tiles="OpenStreetMap",
+                    control_scale=True
+                )
 
+                # Layer 1: All directed network connections
+                network_edges = folium.FeatureGroup(
+                    name="Complete Network Connections",
+                    show=True
+                )
+
+                for u, v in G.edges():
+                    edge_coordinates = get_coordinates([u, v])
+
+                    folium.PolyLine(
+                        edge_coordinates,
+                        color="#94A3B8",
+                        weight=1.2,
+                        opacity=0.45,
+                        tooltip=f"Connection: {u} → {v}"
+                    ).add_to(network_edges)
+
+                network_edges.add_to(route_map)
+
+                # Layer 2: All sensor nodes
+                all_nodes = folium.FeatureGroup(
+                    name="All Sensor Nodes",
+                    show=True
+                )
+
+                for node in G.nodes():
+                    folium.CircleMarker(
+                        location=(
+                            G.nodes[node]["latitude"],
+                            G.nodes[node]["longitude"]
+                        ),
+                        radius=3,
+                        color="#475569",
+                        weight=1,
+                        fill=True,
+                        fill_color="#CBD5E1",
+                        fill_opacity=0.9,
+                        tooltip=f"Sensor: {node}"
+                    ).add_to(all_nodes)
+
+                all_nodes.add_to(route_map)
+
+                # Layer 3: Original route, when road closure is enabled
                 if enable_closure:
+                    original_route_layer = folium.FeatureGroup(
+                        name="Original Optimal Route",
+                        show=True
+                    )
+
                     folium.PolyLine(
                         original_coordinates,
-                        color="blue",
+                        color="#2563EB",
                         weight=4,
-                        opacity=0.6,
-                        tooltip="Original route"
-                    ).add_to(route_map)
+                        opacity=0.75,
+                        tooltip="Original optimal route"
+                    ).add_to(original_route_layer)
+
+                    original_route_layer.add_to(route_map)
+
+                # Layer 4: Selected optimal route
+                selected_route_layer = folium.FeatureGroup(
+                    name="Selected Dijkstra Route",
+                    show=True
+                )
 
                 folium.PolyLine(
                     selected_coordinates,
-                    color="green",
-                    weight=5,
-                    opacity=0.9,
+                    color="#16A34A",
+                    weight=6,
+                    opacity=1,
                     tooltip="Selected optimal route"
-                ).add_to(route_map)
+                ).add_to(selected_route_layer)
 
+                # Highlight intermediate sensors
+                for node in path[1:-1]:
+                    folium.CircleMarker(
+                        location=(
+                            G.nodes[node]["latitude"],
+                            G.nodes[node]["longitude"]
+                        ),
+                        radius=6,
+                        color="#F59E0B",
+                        weight=2,
+                        fill=True,
+                        fill_color="#FBBF24",
+                        fill_opacity=1,
+                        tooltip=f"Route sensor: {node}"
+                    ).add_to(selected_route_layer)
+
+                selected_route_layer.add_to(route_map)
+
+                # Layer 5: Origin and destination markers
                 folium.Marker(
                     selected_coordinates[0],
                     tooltip=f"Origin: {origin}",
-                    icon=folium.Icon(color="green", icon="play")
+                    icon=folium.Icon(
+                        color="green",
+                        icon="play"
+                    )
                 ).add_to(route_map)
 
                 folium.Marker(
                     selected_coordinates[-1],
                     tooltip=f"Destination: {destination}",
-                    icon=folium.Icon(color="red", icon="flag")
+                    icon=folium.Icon(
+                        color="red",
+                        icon="flag"
+                    )
                 ).add_to(route_map)
 
+                # Layer 6: Closed directed connection
                 if enable_closure:
+                    closure_layer = folium.FeatureGroup(
+                        name="Closed Connection",
+                        show=True
+                    )
+
                     closure_coordinates = get_coordinates(
                         [closed_from, closed_to]
                     )
 
                     folium.PolyLine(
                         closure_coordinates,
-                        color="red",
+                        color="#DC2626",
                         weight=5,
                         dash_array="8, 8",
-                        tooltip="Closed directed connection"
-                    ).add_to(route_map)
+                        opacity=1,
+                        tooltip=f"Closed: {closed_from} → {closed_to}"
+                    ).add_to(closure_layer)
 
+                    closure_layer.add_to(route_map)
+
+                # Fit map to the complete network
+                all_coordinates = [
+                    (
+                        G.nodes[node]["latitude"],
+                        G.nodes[node]["longitude"]
+                    )
+                    for node in G.nodes()
+                ]
+
+                route_map.fit_bounds(all_coordinates)
+
+                # Add layer controls
+                folium.LayerControl(
+                    collapsed=False
+                ).add_to(route_map)
+
+                # Display map
                 st_folium(
                     route_map,
                     use_container_width=True,
-                    height=550
+                    height=650,
+                    key="complete_network_route_map"
                 )
 
                 st.caption(
-                    "Map lines connect sensor coordinates; they do "
-                    "not represent actual road geometry."
+                    "Grey lines and markers represent the complete "
+                    "directed network. Green highlights the selected "
+                    "Dijkstra route; yellow markers identify "
+                    "intermediate route sensors. Blue indicates the "
+                    "original route during a road-closure scenario. "
+                    "Lines connect sensor coordinates and do not "
+                    "represent actual road geometry."
                 )
+
 
                 # ------------------------------------------
                 # EXECUTION TRACE
